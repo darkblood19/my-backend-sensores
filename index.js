@@ -8,37 +8,46 @@ app.use(cors());
 app.use(express.json());
 
 // Conexión a MongoDB Atlas
-mongoose.connect(
-"mongodb+srv://dracko:saavedra12.@cluster0.uuia5ow.mongodb.net/?appName=Cluster0"
-)
-.then(() => console.log("Conectado a MongoDB Atlas"))
-.catch(err => console.error("Error al conectar a MongoDB Atlas:", err));
+mongoose.connect(process.env.MONGODB_URI)
+  .then(() => console.log('✅ Conectado a MongoDB Atlas'))
+  .catch(err => console.error('❌ Error de conexión:', err));
 
-
-// Esquema de datos (debe coincidir con tu app Android)
-const SensorSchema = new mongoose.Schema({
+// Modelo de datos compatible con el Reloj
+const sensorSchema = new mongoose.Schema({
   timestamp: Number,
   heartRate: Number,
   accelerometer: { x: Number, y: Number, z: Number },
   gyroscope: { x: Number, y: Number, z: Number },
+  deviceId: String,
   watchName: String,
   battery: Number
 });
 
-const SensorModel = mongoose.model('Lecturas', SensorSchema);
+const Sensor = mongoose.model('Sensor', sensorSchema);
 
-// Endpoint para recibir lotes de datos
-app.post('/api/sensors/batch', async (req, res) => {
+// RUTA 1: Para un solo objeto
+app.post('/api/sensors', async (req, res) => {
   try {
-    const data = req.body;
-    await SensorModel.insertMany(data);
-    console.log(`Guardados ${data.length} registros`);
-    res.status(200).json({ message: "Sincronizado con éxito" });
+    const data = new Sensor(req.body);
+    await data.save();
+    res.status(201).json({ status: 'ok', message: 'Guardado' });
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: "Error al guardar datos" });
+    res.status(500).json({ status: 'error', message: error.message });
   }
 });
 
-const PORT = process.env.PORT || 10000;
-app.listen(PORT, () => console.log(`Servidor corriendo en puerto ${PORT}`));
+// RUTA 2: Para listas (Batch) - La que usa tu app actualmente
+app.post('/api/sensors/batch', async (req, res) => {
+  try {
+    const readings = Array.isArray(req.body) ? req.body : [req.body];
+    await Sensor.insertMany(readings);
+    res.status(201).json({ status: 'ok', count: readings.length });
+  } catch (error) {
+    res.status(500).json({ status: 'error', message: error.message });
+  }
+});
+
+app.get('/', (req, res) => res.send('Servidor de Sensores Activo 🚀'));
+
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, () => console.log(`Servidor en puerto ${PORT}`));
